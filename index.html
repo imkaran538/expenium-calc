@@ -107,7 +107,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
 </head>
 <body>
 <div class="auth" id="auth">
-  <h1>Expense Calculator</h1>
+  <h1>Expenium</h1>
   <p class="sub" id="authSub" style="margin:4px 0 16px">Loading…</p>
   <div class="card" id="authCard" hidden>
     <h2 id="authTitle">Log in</h2>
@@ -515,7 +515,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();loadCustom();setTab("home");loadData()}
   function leave(){
     state.expenses=[];state.budget={week:0,month:0};custom=[];$("drawer").classList.remove("open");$("scrim").hidden=true;document.body.classList.remove("in");
-    $("auth").hidden=false;$("authSub").textContent="Track your spending and keep it safe.";$("authCard").hidden=false;
+    $("auth").hidden=false;$("authSub").textContent="Expense Calculator: Track your spending and keep it safe.";$("authCard").hidden=false;
     $("aPass").value="";setMode("in");render();
   }
   function initAuth(){
