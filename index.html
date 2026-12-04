@@ -183,7 +183,7 @@ input[aria-invalid="true"]{border-color:var(--danger)}
 (function(){
   var CATS=[["Food","#c2570c"],["Transport","#1d6fb8"],["Housing","#6a4fb3"],["Utilities","#0f8a7a"],["Shopping","#b8326b"],["Health","#2e8b3d"],["Entertainment","#b8890f"],["Education","#3b5bb0"],["Other","#6b7785"]];
   var COLORS={};CATS.forEach(function(c){COLORS[c[0]]=c[1]});
-  var PAYS=["Cash","UPI","Credit card"],CURRENCIES=["INR","USD","EUR","GBP","AED","AUD","CAD","JPY"];
+  var PAYS=["Cash","UPI","Credit card","Fund transfer"],CURRENCIES=["INR","USD","EUR","GBP","AED","AUD","CAD","JPY"];
   var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],KEY="expense-calculator:v1";
   var TITLES={home:"Today",ins:"Insights",bud:"Budget"};
   var state={expenses:[],currency:"INR",budget:{week:0,month:0},theme:"auto"};
