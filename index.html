@@ -87,9 +87,27 @@ input[aria-invalid="true"]{border-color:var(--danger)}
 .nav button[aria-selected="true"]{color:var(--accent)}
 .nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:.9rem;z-index:20;max-width:90%;text-align:center}
+.auth{max-width:420px;margin:0 auto;padding:56px 16px}
+.auth h1{margin-bottom:4px}
+body:not(.in) .app,body:not(.in) .nav{display:none}
 </style>
 </head>
 <body>
+<div class="auth" id="auth">
+  <h1>Expense Calculator</h1>
+  <p class="sub" id="authSub" style="margin:4px 0 16px">Loading…</p>
+  <div class="card" id="authCard" hidden>
+    <h2 id="authTitle">Log in</h2>
+    <p class="sub" id="authHint"></p>
+    <form id="authForm" novalidate>
+      <div class="field"><label for="aUser">Username</label><input id="aUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20"></div>
+      <div class="field" id="fPass"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
+      <p class="err" id="aErr"></p>
+      <div class="btns"><button class="btn primary" id="aSubmit" type="submit">Log in</button></div>
+    </form>
+    <div class="btns" style="justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="btn small" id="aSwitch" type="button">Create an account</button></div>
+  </div>
+</div>
 <div class="app">
   <header class="bar">
     <h1 id="pageTitle">Today</h1>
@@ -165,6 +183,7 @@ input[aria-invalid="true"]{border-color:var(--danger)}
         <ul class="list" id="histList"></ul>
         <div class="empty" id="histEmpty" hidden></div>
       </section>
+      <section class="card" aria-labelledby="acTitle"><h2 id="acTitle">Account</h2><p class="sub" style="margin:-6px 0 12px">Signed in as <strong id="acctEmail"></strong>. You stay logged in on this device until you log out.</p><button class="btn" id="logoutBtn" type="button">Log out</button></section>
     </section>
   </main>
 </div>
@@ -179,16 +198,19 @@ input[aria-invalid="true"]{border-color:var(--danger)}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
+  
+  var SUPABASE_URL="https://xvbgdtuhuljmivphrcld.supabase.co",SUPABASE_KEY="sb_publishable_XqIvMMPlrG4vxki6iYGC_Q_rDMoTcRC";
   var CATS=[["Food","#c2570c"],["Transport","#1d6fb8"],["Housing","#6a4fb3"],["Utilities","#0f8a7a"],["Shopping","#b8326b"],["Health","#2e8b3d"],["Entertainment","#b8890f"],["Education","#3b5bb0"],["Other","#6b7785"]];
   var COLORS={};CATS.forEach(function(c){COLORS[c[0]]=c[1]});
   var PAYS=["Cash","UPI","Credit card","Fund transfer"],CURRENCIES=["INR","USD","EUR","GBP","AED","AUD","CAD","JPY"];
-  var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],KEY="expense-calculator:v1";
+  var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   var TITLES={home:"Today",ins:"Insights",bud:"Budget"};
   var state={expenses:[],currency:"INR",budget:{week:0,month:0},theme:"auto"};
   var filters={cat:"all",pay:"all",from:"",to:"",sort:"new"};
-  var tab="home",per="day",editingId=null,confirmId=null,confirmTimer,tt,storageOk=true,dl=null;
+  var tab="home",per="day",editingId=null,confirmId=null,confirmTimer,tt,dl=null,user=null,sb=null,mode="in";
   var baseTheme=document.documentElement.getAttribute("data-theme");
   var $=function(id){return document.getElementById(id)};
 
@@ -207,17 +229,8 @@ input[aria-invalid="true"]{border-color:var(--danger)}
   function pr(){var n=new Date(),w=weekStart(n);return{t:ds(n),ws:ds(w),we:ds(addDays(w,6)),ms:ds(new Date(n.getFullYear(),n.getMonth(),1)),me:ds(new Date(n.getFullYear(),n.getMonth()+1,0))}}
 
   function isValid(e){return e&&typeof e.name==="string"&&typeof e.cents==="number"&&isFinite(e.cents)&&e.cents>0&&validDate(e.date)&&COLORS[e.category]&&e.id}
-  function load(){
-    try{
-      var raw=localStorage.getItem(KEY);
-      if(raw){var d=JSON.parse(raw);
-        if(d&&Array.isArray(d.expenses))state.expenses=d.expenses.filter(isValid).map(function(e){if(PAYS.indexOf(e.pay)<0)e.pay="";return e});
-        if(d&&CURRENCIES.indexOf(d.currency)>-1)state.currency=d.currency;
-        if(d&&d.budget)state.budget={week:Math.max(0,Math.round(+d.budget.week)||0),month:Math.max(0,Math.round(+d.budget.month)||0)};
-        if(d&&(d.theme==="light"||d.theme==="dark"))state.theme=d.theme;}
-    }catch(e){storageOk=false}
-  }
-  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){if(storageOk)toast("Your browser is blocking storage, so changes will be lost on refresh.");storageOk=false}}
+  function load(){try{var t=localStorage.getItem("expense-theme");if(t==="light"||t==="dark")state.theme=t}catch(e){}}
+  function save(){try{localStorage.setItem("expense-theme",state.theme)}catch(e){}}
 
   /* ---------- charts ---------- */
   function buckets(mode){
@@ -322,10 +335,16 @@ input[aria-invalid="true"]{border-color:var(--danger)}
     $("formTitle").textContent="Add expense";$("submitBtn").textContent="Add expense";$("cancelBtn").hidden=true;
   }
   $("form").addEventListener("submit",function(ev){
-    ev.preventDefault();var v=validate();if(!v)return;var was=editingId;
-    if(was){state.expenses=state.expenses.map(function(e){return e.id===was?{id:e.id,created:e.created,name:v.name,cents:v.cents,date:v.date,category:v.category,pay:v.pay}:e})}
-    else state.expenses.push({id:uid(),created:Date.now(),name:v.name,cents:v.cents,date:v.date,category:v.category,pay:v.pay});
-    save();resetForm();render();toast(was?"Changes saved.":"Expense added.");$("name").focus();
+    ev.preventDefault();var v=validate();if(!v)return;
+    var was=editingId,row={name:v.name,cents:v.cents,date:v.date,category:v.category,pay:v.pay},btn=$("submitBtn");
+    btn.disabled=true;
+    (was?sb.from("expenses").update(row).eq("id",was).select().single():sb.from("expenses").insert(row).select().single()).then(function(r){
+      btn.disabled=false;
+      if(r.error||!r.data){toast("Could not save. Check your connection and try again.");return}
+      var x=fromRow(r.data);
+      state.expenses=was?state.expenses.map(function(e){return e.id===was?x:e}):state.expenses.concat([x]);
+      resetForm();render();toast(was?"Changes saved.":"Expense added.");$("name").focus();
+    });
   });
   $("cancelBtn").addEventListener("click",function(){resetForm();render()});
 
@@ -339,8 +358,7 @@ input[aria-invalid="true"]{border-color:var(--danger)}
       $("formTitle").textContent="Edit expense";$("submitBtn").textContent="Save changes";$("cancelBtn").hidden=false;
       render();$("formCard").scrollIntoView({behavior:"smooth",block:"start"});$("name").focus({preventScroll:true});
     }else if(confirmId===id){
-      clearTimeout(confirmTimer);confirmId=null;state.expenses=state.expenses.filter(function(x){return x.id!==id});
-      if(editingId===id)resetForm();save();render();toast("Expense deleted.");
+      clearTimeout(confirmTimer);confirmId=null;sb.from("expenses").delete().eq("id",id).then(function(r){if(r.error){toast("Could not delete. Check your connection.");render();return}state.expenses=state.expenses.filter(function(x){return x.id!==id});if(editingId===id)resetForm();render();toast("Expense deleted.")});
     }else{confirmId=id;render();clearTimeout(confirmTimer);confirmTimer=setTimeout(function(){confirmId=null;render()},4000)}
   });
 
@@ -354,11 +372,11 @@ input[aria-invalid="true"]{border-color:var(--danger)}
   $("perSeg").addEventListener("click",function(ev){var b=ev.target.closest("button[data-p]");if(!b)return;per=b.dataset.p;Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-pressed",x===b)});renderInsights()});
   [["fSort","sort"],["fCat","cat"],["fPay","pay"],["fFrom","from"],["fTo","to"]].forEach(function(p){$(p[0]).addEventListener("change",function(){filters[p[1]]=this.value;renderBudget()})});
   $("clearBtn").addEventListener("click",function(){filters={cat:"all",pay:"all",from:"",to:"",sort:filters.sort};$("fCat").value="all";$("fPay").value="all";$("fFrom").value="";$("fTo").value="";renderBudget()});
-  $("currency").addEventListener("change",function(){state.currency=this.value;save();render()});
+  $("currency").addEventListener("change",function(){state.currency=this.value;saveSettings();render()});
   $("bSave").addEventListener("click",function(){
     var v=["bWeek","bMonth"].map(function(i){var r=$(i).value.trim();return r===""?0:Number(r)});
     if(v.some(function(x){return !isFinite(x)||x<0||x>1e9})){$("bErr").textContent="Enter 0 or more, or leave a field blank for no budget.";return}
-    $("bErr").textContent="";state.budget={week:Math.round(v[0]*100),month:Math.round(v[1]*100)};save();render();toast("Budgets saved.");
+    $("bErr").textContent="";state.budget={week:Math.round(v[0]*100),month:Math.round(v[1]*100)};saveSettings().then(function(ok){render();toast(ok?"Budgets saved.":"Could not save budgets. Check your connection.")});
   });
   function applyTheme(){
     var t=state.theme,h=document.documentElement;
@@ -391,6 +409,65 @@ input[aria-invalid="true"]{border-color:var(--danger)}
     });
   });
 
+  /* ---------- account and data (Supabase) ---------- */
+  function fromRow(r){return{id:r.id,created:Date.parse(r.created_at)||0,name:r.name,cents:r.cents,date:r.date,category:r.category,pay:PAYS.indexOf(r.pay)<0?"":r.pay}}
+  function loadData(){
+    return Promise.all([sb.from("expenses").select("*").order("date",{ascending:false}).range(0,4999),sb.from("settings").select("*").maybeSingle()]).then(function(x){
+      if(x[0].error){toast("Could not load your expenses. Check your connection.");return}
+      state.expenses=x[0].data.map(fromRow).filter(isValid);
+      var s=x[1].data;if(s){if(CURRENCIES.indexOf(s.currency)>-1)state.currency=s.currency;state.budget={week:+s.week_budget||0,month:+s.month_budget||0}}
+      $("currency").value=state.currency;render();
+    });
+  }
+  function saveSettings(){return sb.from("settings").upsert({user_id:user.id,currency:state.currency,week_budget:state.budget.week,month_budget:state.budget.month},{onConflict:"user_id"}).then(function(r){return!r.error})}
+  var EMAIL_DOMAIN="example.com"; /* usernames are stored as name@example.com; no email is ever sent */
+  function aErr(m){$("aErr").textContent=m||""}
+  function setMode(m){
+    mode=m;aErr("");var up=m==="up";
+    $("authTitle").textContent=up?"Create account":"Log in";
+    $("aSubmit").textContent=up?"Create account":"Log in";
+    $("aSwitch").textContent=up?"I already have an account":"Create an account";
+    $("aPass").setAttribute("autocomplete",up?"new-password":"current-password");
+    $("authHint").textContent=up?"Choose a username (3 to 20 letters, numbers, dots or underscores) and a password of at least 8 characters. Passwords cannot be reset yet, so keep yours safe.":"";
+  }
+  $("authForm").addEventListener("submit",function(ev){
+    ev.preventDefault();aErr("");
+    var un=$("aUser").value.trim().toLowerCase(),pw=$("aPass").value,btn=$("aSubmit"),up=mode==="up";
+    if(!/^[a-z0-9._]{3,20}$/.test(un)){aErr(up?"Username must be 3 to 20 letters, numbers, dots or underscores.":"Enter your username.");return}
+    if(!pw){aErr("Enter your password.");return}
+    if(up&&pw.length<8){aErr("Password must be at least 8 characters.");return}
+    var cred={email:un+"@"+EMAIL_DOMAIN,password:pw};
+    btn.disabled=true;
+    (up?sb.auth.signUp(cred):sb.auth.signInWithPassword(cred)).then(function(r){
+      btn.disabled=false;
+      if(!r.error){if(up&&!r.data.session)aErr("Sign up is waiting for email confirmation. Turn off Confirm email in Supabase.");return}
+      var m=r.error.message||"";
+      if(/not confirmed/i.test(m))aErr("Turn off Confirm email in Supabase (Authentication, Providers, Email).");
+      else if(up&&/already registered/i.test(m))aErr("That username is taken. Try another.");
+      else if(up)aErr(m);
+      else aErr("Wrong username or password.");
+    });
+  });
+  $("aSwitch").addEventListener("click",function(){setMode(mode==="in"?"up":"in")});
+  $("logoutBtn").addEventListener("click",function(){sb.auth.signOut()});
+  function enter(){document.body.classList.add("in");$("auth").hidden=true;$("acctEmail").textContent=(user.email||"").split("@")[0];setTab("home");loadData()}
+  function leave(){
+    state.expenses=[];state.budget={week:0,month:0};document.body.classList.remove("in");
+    $("auth").hidden=false;$("authSub").textContent="Track your spending and keep it safe.";$("authCard").hidden=false;
+    $("aPass").value="";setMode("in");render();
+  }
+  function initAuth(){
+    if(!/^https:\/\/[a-z0-9-]+\.supabase\.co/.test(SUPABASE_URL)||typeof supabase==="undefined"){
+      $("authSub").textContent="This app is not connected to its database yet. Add your Supabase project URL and key near the top of index.html.";return}
+    sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+    sb.auth.onAuthStateChange(function(ev,session){
+      setTimeout(function(){
+        if(session&&session.user){var isNew=!user||user.id!==session.user.id;user=session.user;if(isNew)enter()}
+        else{user=null;leave()}
+      },0);
+    });
+  }
+
   /* ---------- init ---------- */
   load();
   var catOpts=CATS.map(function(c){return '<option>'+c[0]+'</option>'}).join(""),payOpts=PAYS.map(function(p){return '<option>'+p+'</option>'}).join("");
@@ -399,8 +476,8 @@ input[aria-invalid="true"]{border-color:var(--danger)}
   $("fPay").innerHTML='<option value="all">All payment modes</option>'+payOpts;
   $("currency").innerHTML=CURRENCIES.map(function(c){return '<option'+(c===state.currency?' selected':'')+'>'+c+'</option>'}).join("");
   $("date").value=today();
-  applyTheme();getDl();render();
-  document.addEventListener("visibilitychange",function(){if(!document.hidden)render()});
+  applyTheme();getDl();render();initAuth();
+  document.addEventListener("visibilitychange",function(){if(!document.hidden){if(user)loadData();else render()}});
 })();
 </script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
