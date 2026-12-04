@@ -103,6 +103,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:60}
 .modal .card{width:100%;max-width:380px}
 @media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+.greet{margin:0;font-size:1.05rem;font-weight:600;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -132,6 +133,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
 
   <main>
     <section class="view" id="vhome">
+      <p class="greet" id="greet"></p>
       <div class="card hero">
         <div class="lbl">Spent today</div>
         <div class="amt" id="todayAmt"></div>
@@ -236,7 +238,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   var TITLES={home:"Today",ins:"Insights",bud:"Budget"};
   var state={expenses:[],currency:"INR",budget:{week:0,month:0},theme:"auto"};
   var filters={cat:"all",pay:"all",from:"",to:"",sort:"new"};
-  var tab="home",per="day",editingId=null,confirmId=null,confirmTimer,tt,dl=null,user=null,sb=null,mode="in",custom=[],prevCat="Food";
+  var tab="home",per="day",editingId=null,confirmId=null,confirmTimer,tt,dl=null,user=null,sb=null,mode="in",custom=[],prevCat="Food",welcome="";
   var baseTheme=document.documentElement.getAttribute("data-theme");
   var $=function(id){return document.getElementById(id)};
 
@@ -464,15 +466,17 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
     if(!pw){aErr("Enter your password.");return}
     if(up&&pw.length<8){aErr("Password must be at least 8 characters.");return}
     var cred={email:un+"@"+EMAIL_DOMAIN,password:pw};
+    welcome=up?"new":"back";
     btn.disabled=true;
     (up?sb.auth.signUp(cred):sb.auth.signInWithPassword(cred)).then(function(r){
       btn.disabled=false;
+      if(r.error)welcome="";
       if(!r.error){if(up&&!r.data.session)aErr("Sign up is waiting for email confirmation. Turn off Confirm email in Supabase.");return}
       var m=r.error.message||"";
       if(/not confirmed/i.test(m))aErr("Turn off Confirm email in Supabase (Authentication, Providers, Email).");
       else if(up&&/already registered/i.test(m))aErr("That username is taken. Try another.");
       else if(up)aErr(m);
-      else aErr("Wrong username or password.");
+      else aErr("Incorrect username or password. If you do not have an account, please select Create an account.");
     });
   });
   $("aSwitch").addEventListener("click",function(){setMode(mode==="in"?"up":"in")});
@@ -512,7 +516,9 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   $("scrim").addEventListener("click",function(){drawer(false)});
   document.addEventListener("keydown",function(ev){if(ev.key!=="Escape")return;if(!$("catModal").hidden)closeCat();else if($("drawer").classList.contains("open"))drawer(false)});
 
-  function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();loadCustom();setTab("home");loadData()}
+  function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();loadCustom();
+    $("greet").textContent="Welcome, "+nm;
+    if(welcome){toast(welcome==="new"?"Welcome to Expenium, "+nm+". Your account is ready.":"Welcome back, "+nm+".");welcome=""}setTab("home");loadData()}
   function leave(){
     state.expenses=[];state.budget={week:0,month:0};custom=[];$("drawer").classList.remove("open");$("scrim").hidden=true;document.body.classList.remove("in");
     $("auth").hidden=false;$("authSub").textContent="Expense Calculator: Track your spending and keep it safe.";$("authCard").hidden=false;
