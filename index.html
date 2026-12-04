@@ -231,7 +231,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   var COLORS={};CATS.forEach(function(c){COLORS[c[0]]=c[1]});
   var EXTRA=["#8a5a2b","#2b7a8a","#7a3b8a","#5a8a2b","#a33b3b","#3b6aa3","#8a7a2b","#2b8a5a"];
   function col(c){c=String(c);if(!COLORS[c]){var h=0;for(var i=0;i<c.length;i++)h=(h*31+c.charCodeAt(i))>>>0;COLORS[c]=EXTRA[h%EXTRA.length]}return COLORS[c]}
-  var PAYS=["Cash","GPay","Credit card","Bank withdrawal"],CURRENCIES=["INR","USD","EUR","GBP","AED","AUD","CAD","JPY"];
+  var PAYS=["Cash","UPI","Credit card","Fund transfer"],CURRENCIES=["INR","USD","EUR","GBP","AED","AUD","CAD","JPY"];
   var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   var TITLES={home:"Today",ins:"Insights",bud:"Budget"};
   var state={expenses:[],currency:"INR",budget:{week:0,month:0},theme:"auto"};
