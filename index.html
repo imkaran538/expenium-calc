@@ -193,11 +193,12 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
       <section class="card" id="recCard" aria-labelledby="recTitle">
         <div class="hd"><h2 id="recTitle">Recurring expenses</h2><span id="recSum"></span></div>
         <form id="recForm" novalidate style="margin-bottom:16px">
-          <div class="field"><label for="rName">Name</label><input id="rName" maxlength="60" autocomplete="off" placeholder="For example, Rent or Netflix"><p class="err" id="rNameErr"></p></div>
+          <div class="field"><label for="rName">Name</label><input id="rName" maxlength="60" autocomplete="off" placeholder="For example, Rent or Gym"><p class="err" id="rNameErr"></p></div>
           <div class="row">
             <div class="field"><label for="rAmount">Amount</label><input id="rAmount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><p class="err" id="rAmountErr"></p></div>
-            <div class="field"><label for="rPeriod">Period</label><select id="rPeriod"><option value="Weekly">Weekly</option><option value="Monthly" selected>Monthly</option><option value="Quarterly">Quarterly</option><option value="Yearly">Yearly</option></select></div>
+            <div class="field"><label for="rPeriod">Period</label><select id="rPeriod"><option value="Weekly">Weekly</option><option value="Monthly" selected>Monthly</option><option value="Yearly">Yearly</option></select></div>
           </div>
+          <div class="field"><label for="rEvery" id="rEveryLbl">Every how many months?</label><input id="rEvery" type="number" inputmode="numeric" min="1" max="120" step="1" value="1"><p class="err" id="rEveryErr"></p></div>
           <div class="row">
             <div class="field"><label for="rCat">Category</label><select id="rCat"></select></div>
             <div class="field"><label for="rPay">Mode of payment</label><select id="rPay"></select></div>
@@ -271,9 +272,12 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   function ds(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
   function today(){return ds(new Date())}
   function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
+  function addMonths(d,m){return new Date(d.getFullYear(),d.getMonth()+m,d.getDate())}
+  function addYears(d,y){return new Date(d.getFullYear()+y,d.getMonth(),d.getDate())}
   function weekStart(d){return addDays(d,-((d.getDay()+6)%7))}
   function validDate(s){return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(new Date(s+"T00:00:00").getTime())}
-  function fmtDate(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}
+  function parseDate(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2])}
+  function fmtDate(s){return parseDate(s).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}
   function money(c){try{return new Intl.NumberFormat(undefined,{style:"currency",currency:state.currency}).format(c/100)}catch(e){return (c/100).toFixed(2)+" "+state.currency}}
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
   function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
@@ -281,10 +285,60 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   function rng(a,b){var r={c:0,n:0};state.expenses.forEach(function(e){if(e.date>=a&&e.date<=b){r.c+=e.cents;r.n++}});return r}
   function pr(){var n=new Date(),w=weekStart(n);return{t:ds(n),ws:ds(w),we:ds(addDays(w,6)),ms:ds(new Date(n.getFullYear(),n.getMonth(),1)),me:ds(new Date(n.getFullYear(),n.getMonth()+1,0))}}
 
+  function freqLabel(every,period){
+    var n=Math.max(1,+every||1);
+    var unit={Weekly:n===1?"week":"weeks",Monthly:n===1?"month":"months",Yearly:n===1?"year":"years"}[period]||"months";
+    return "Every "+n+" "+unit;
+  }
+  function nextCycleDate(anchorStr,every,period){
+    var base=validDate(anchorStr)?parseDate(anchorStr):new Date();
+    var n=Math.max(1,+every||1);
+    if(period==="Weekly")return ds(addDays(base,n*7));
+    if(period==="Yearly")return ds(addYears(base,n));
+    return ds(addMonths(base,n));
+  }
+  function syncRecurringCycles(){
+    if(!user||!state.recurring.length)return;
+    var t=today(),changed=false;
+    state.recurring.forEach(function(r){
+      var every=Math.max(1,+r.every||1);
+      var period=(r.period==="Weekly"||r.period==="Yearly")?r.period:"Monthly";
+      r.every=every;r.period=period;
+      if(!validDate(r.cycleStart))r.cycleStart=t;
+      if(r.paid){
+        var nextDue=nextCycleDate(r.cycleStart,every,period);
+        if(t>=nextDue){
+          r.paid=false;
+          r.loggedExpId=null;
+          r.cycleStart=nextDue;
+          changed=true;
+        }
+      }else{
+        var nextReset=nextCycleDate(r.cycleStart,every,period);
+        while(t>=nextReset){
+          r.cycleStart=nextReset;
+          nextReset=nextCycleDate(r.cycleStart,every,period);
+          changed=true;
+        }
+      }
+    });
+    if(changed)saveRec();
+  }
+
   function isValid(e){return e&&typeof e.name==="string"&&typeof e.cents==="number"&&isFinite(e.cents)&&e.cents>0&&validDate(e.date)&&e.category&&e.id}
   function load(){try{var t=localStorage.getItem("expense-theme");if(t==="light"||t==="dark")state.theme=t}catch(e){}}
   function save(){try{localStorage.setItem("expense-theme",state.theme)}catch(e){}}
-  function loadRec(){try{var a=JSON.parse(localStorage.getItem("expense-rec:"+user.id)||"[]");state.recurring=Array.isArray(a)?a:[]}catch(e){state.recurring=[]}}
+  function loadRec(){
+    try{
+      var a=JSON.parse(localStorage.getItem("expense-rec:"+user.id)||"[]");
+      state.recurring=Array.isArray(a)?a.map(function(r){
+        var per=(r.period==="Weekly"||r.period==="Yearly")?r.period:"Monthly";
+        var ev=Math.max(1,+r.every||1);
+        return Object.assign({},r,{period:per,every:ev,cycleStart:validDate(r.cycleStart)?r.cycleStart:today(),paid:!!r.paid});
+      }):[];
+    }catch(e){state.recurring=[]}
+    syncRecurringCycles();
+  }
   function saveRec(){try{localStorage.setItem("expense-rec:"+user.id,JSON.stringify(state.recurring))}catch(e){}}
 
   /* ---------- charts ---------- */
@@ -334,10 +388,10 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
     return '<li class="item'+(editingId===e.id?' editing':'')+'" data-id="'+e.id+'"><div><div class="name">'+esc(e.name)+'</div><div class="meta"><span class="dot" style="background:'+col(e.category)+'"></span>'+esc(e.category)+(showDate?' · '+esc(fmtDate(e.date)):'')+(e.pay?' · '+esc(e.pay):'')+'</div></div><div class="amount">'+esc(money(e.cents))+'</div><div class="actions"><button class="btn small" data-act="edit" aria-label="Edit '+esc(e.name)+'">Edit</button><button class="btn small danger'+(ask?' confirm':'')+'" data-act="delete" aria-label="Delete '+esc(e.name)+'">'+(ask?'Confirm delete':'Delete')+'</button></div></li>';
   }
   function recItem(r){
-    var ask=confirmId===r.id;
+    var ask=confirmId===r.id,fl=freqLabel(r.every,r.period),nextStr=nextCycleDate(r.cycleStart,r.every,r.period);
     return '<li class="item'+(recEditingId===r.id?' editing':'')+'" data-rec-id="'+r.id+'">'
       +'<div><div class="name">'+esc(r.name)+'<span class="badge '+(r.paid?'paid':'unpaid')+'">'+(r.paid?'Paid':'Unpaid')+'</span></div>'
-      +'<div class="meta"><span class="dot" style="background:'+col(r.category)+'"></span>'+esc(r.category)+' · '+esc(r.period)+(r.pay?' · '+esc(r.pay):'')+'</div></div>'
+      +'<div class="meta"><span class="dot" style="background:'+col(r.category)+'"></span>'+esc(r.category)+' · '+esc(fl)+(r.pay?' · '+esc(r.pay):'')+(r.paid?' · Resets '+esc(fmtDate(nextStr)):'')+'</div></div>'
       +'<div class="amount">'+esc(money(r.cents))+'</div>'
       +'<div class="actions">'
       +'<button class="btn small'+(r.paid?'':' paid-btn')+'" data-rec-act="toggle">'+(r.paid?'Mark Unpaid':'Mark Paid')+'</button>'
@@ -376,6 +430,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
     $("plEmpty").hidden=!!rows.length;if(!rows.length)$("plEmpty").innerHTML='<strong>No totals yet</strong>Totals appear once you add expenses.';
   }
   function renderRecurring(){
+    syncRecurringCycles();
     var list=state.recurring,unpaidTot=list.filter(function(r){return !r.paid}).reduce(function(s,r){return s+r.cents},0);
     $("recSum").textContent=list.length?("Unpaid: "+money(unpaidTot)):"";
     $("recList").innerHTML=list.map(recItem).join("");
@@ -425,20 +480,31 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   $("cancelBtn").addEventListener("click",function(){resetForm();render()});
 
   /* ---------- recurring form & actions ---------- */
+  function syncEveryPrompt(){
+    var perVal=$("rPeriod").value;
+    var noun=perVal==="Weekly"?"weeks":(perVal==="Yearly"?"years":"months");
+    $("rEveryLbl").textContent="Every how many "+noun+"?";
+  }
+  $("rPeriod").addEventListener("change",syncEveryPrompt);
+
   function validateRec(){
-    var name=$("rName").value.trim(),raw=$("rAmount").value.trim(),ok=true,amt=Number(raw),am="";
+    var name=$("rName").value.trim(),raw=$("rAmount").value.trim(),evRaw=$("rEvery").value.trim(),ok=true;
+    var amt=Number(raw),ev=Number(evRaw),am="",evm="";
     setErr("rName",name?"":"Enter a name for this recurring expense.");if(!name)ok=false;
     if(!raw)am="Enter an amount.";else if(!isFinite(amt)||amt<=0)am="Amount must be greater than zero.";else if(amt>1e9)am="Amount is too large.";else if(Math.round(amt*100)<=0)am="Amount must be at least 0.01.";
     setErr("rAmount",am);if(am)ok=false;
-    return ok?{name:name,cents:Math.round(amt*100),period:$("rPeriod").value,category:$("rCat").value,pay:$("rPay").value,paid:$("rPaid").value==="true"}:null;
+    if(!evRaw||!Number.isInteger(ev)||ev<1||ev>120)evm="Enter a whole number between 1 and 120.";
+    setErr("rEvery",evm);if(evm)ok=false;
+    return ok?{name:name,cents:Math.round(amt*100),period:$("rPeriod").value,every:ev,category:$("rCat").value,pay:$("rPay").value,paid:$("rPaid").value==="true"}:null;
   }
   function resetRecForm(){
-    recEditingId=null;$("recForm").reset();$("rPeriod").value="Monthly";$("rCat").value=CATS[0][0];$("rPay").value=PAYS[0];$("rPaid").value="false";
-    ["rName","rAmount"].forEach(function(i){setErr(i,"")});
+    recEditingId=null;$("recForm").reset();$("rPeriod").value="Monthly";$("rEvery").value="1";syncEveryPrompt();
+    $("rCat").value=CATS[0][0];$("rPay").value=PAYS[0];$("rPaid").value="false";
+    ["rName","rAmount","rEvery"].forEach(function(i){setErr(i,"")});
     $("rSubmitBtn").textContent="Add recurring expense";$("rCancelBtn").hidden=true;
   }
   function logRecurringExpense(rec){
-    var row={name:rec.name+" ("+rec.period+")",cents:rec.cents,date:today(),category:rec.category,pay:rec.pay};
+    var row={name:rec.name+" ("+freqLabel(rec.every,rec.period)+")",cents:rec.cents,date:today(),category:rec.category,pay:rec.pay};
     return sb.from("expenses").insert(row).select().single().then(function(res){
       if(res.error||!res.data){toast("Marked paid, but could not log to today's expenses.");return null}
       var x=fromRow(res.data);
@@ -448,20 +514,30 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   }
   $("recForm").addEventListener("submit",function(ev){
     ev.preventDefault();var v=validateRec();if(!v)return;
-    var was=recEditingId;
+    var was=recEditingId,t=today();
     if(was){
       var existing=state.recurring.filter(function(x){return x.id===was})[0];
       var becamePaid=existing&&!existing.paid&&v.paid;
       var updated=Object.assign({},existing,v);
+      if(becamePaid)updated.cycleStart=t;
       var finish=function(expId){
         if(expId)updated.loggedExpId=expId;
         state.recurring=state.recurring.map(function(x){return x.id===was?updated:x});
         saveRec();resetRecForm();render();toast("Recurring expense updated.");
       };
       if(becamePaid)logRecurringExpense(updated).then(finish);
-      else finish(existing?existing.loggedExpId:null);
+      else if(existing&&existing.paid&&existing.loggedExpId){
+        var expRow={name:updated.name+" ("+freqLabel(updated.every,updated.period)+")",cents:updated.cents,category:updated.category,pay:updated.pay};
+        sb.from("expenses").update(expRow).eq("id",existing.loggedExpId).select().single().then(function(res){
+          if(!res.error&&res.data){
+            var ux=fromRow(res.data);
+            state.expenses=state.expenses.map(function(e){return e.id===existing.loggedExpId?ux:e});
+          }
+          finish(existing.loggedExpId);
+        });
+      }else finish(existing?existing.loggedExpId:null);
     }else{
-      var itemObj=Object.assign({id:uid(),loggedExpId:null},v);
+      var itemObj=Object.assign({id:uid(),loggedExpId:null,cycleStart:t},v);
       var finishAdd=function(expId){
         if(expId)itemObj.loggedExpId=expId;
         state.recurring.unshift(itemObj);
@@ -482,7 +558,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
         var nextPaid=!r.paid;
         if(nextPaid){
           logRecurringExpense(r).then(function(expId){
-            r.paid=true;r.loggedExpId=expId;saveRec();render();toast("Marked as paid & logged to expenses.");
+            r.paid=true;r.cycleStart=today();r.loggedExpId=expId;saveRec();render();toast("Marked as paid & logged to expenses.");
           });
         }else{
           var oldExpId=r.loggedExpId;
@@ -495,9 +571,13 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
           }else{render();toast("Marked as unpaid.")}
         }
       }else if(act==="edit"){
-        recEditingId=rid;confirmId=null;
-        $("rName").value=r.name;$("rAmount").value=(r.cents/100).toFixed(2);$("rPeriod").value=r.period;$("rCat").value=r.category;$("rPay").value=r.pay||PAYS[0];$("rPaid").value=r.paid?"true":"false";
-        ["rName","rAmount"].forEach(function(i){setErr(i,"")});
+        recEditingId=rid;confirmId=null;buildCats();
+        $("rName").value=r.name;$("rAmount").value=(r.cents/100).toFixed(2);
+        $("rPeriod").value=(r.period==="Weekly"||r.period==="Yearly")?r.period:"Monthly";
+        $("rEvery").value=String(Math.max(1,+r.every||1));
+        syncEveryPrompt();
+        $("rCat").value=r.category;$("rPay").value=r.pay||PAYS[0];$("rPaid").value=r.paid?"true":"false";
+        ["rName","rAmount","rEvery"].forEach(function(i){setErr(i,"")});
         $("rSubmitBtn").textContent="Save changes";$("rCancelBtn").hidden=false;
         render();$("recCard").scrollIntoView({behavior:"smooth",block:"start"});$("rAmount").focus({preventScroll:true});
       }else if(act==="delete"){
@@ -527,8 +607,9 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   /* ---------- tabs, filters, budgets, theme ---------- */
   function fillBud(){$("bWeek").value=state.budget.week?(state.budget.week/100).toFixed(2):"";$("bMonth").value=state.budget.month?(state.budget.month/100).toFixed(2):"";$("bErr").textContent=""}
   function setTab(t){
+    confirmId=null;clearTimeout(confirmTimer);
     tab=t;["home","ins","bud"].forEach(function(k){$("v"+k).hidden=k!==t;$("n"+k).setAttribute("aria-selected",k===t)});
-    $("pageTitle").textContent=TITLES[t];if(t==="bud")fillBud();window.scrollTo(0,0);
+    $("pageTitle").textContent=TITLES[t];if(t==="bud")fillBud();render();window.scrollTo(0,0);
   }
   ["home","ins","bud"].forEach(function(k){$("n"+k).addEventListener("click",function(){setTab(k)})});
   $("perSeg").addEventListener("click",function(ev){var b=ev.target.closest("button[data-p]");if(!b)return;per=b.dataset.p;Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-pressed",x===b)});renderInsights()});
@@ -578,7 +659,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
       if(x[0].error){toast("Could not load your expenses. Check your connection.");return}
       state.expenses=x[0].data.map(fromRow).filter(isValid);
       var s=x[1].data;if(s){if(CURRENCIES.indexOf(s.currency)>-1)state.currency=s.currency;state.budget={week:+s.week_budget||0,month:+s.month_budget||0}}
-      $("currency").value=state.currency;render();
+      $("currency").value=state.currency;syncRecurringCycles();render();
     });
   }
   function saveSettings(){return sb.from("settings").upsert({user_id:user.id,currency:state.currency,week_budget:state.budget.week,month_budget:state.budget.month},{onConflict:"user_id"}).then(function(r){return!r.error})}
@@ -617,16 +698,16 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   /* ---------- categories ---------- */
   function allCats(){
     var base=CATS.map(function(c){return c[0]}),seen={};base.forEach(function(c){seen[c.toLowerCase()]=1});
-    var extra=custom.concat(state.expenses.map(function(e){return e.category})).filter(function(c){var k=c.toLowerCase();if(seen[k])return false;seen[k]=1;return true});
+    var extra=custom.concat(state.expenses.map(function(e){return e.category}),state.recurring.map(function(r){return r.category})).filter(function(c){if(!c)return false;var k=c.toLowerCase();if(seen[k])return false;seen[k]=1;return true});
     return base.concat(extra.sort(function(a,b){return a.localeCompare(b)}));
   }
   function buildCats(){
     var cs=allCats(),mk=function(l){return l.map(function(c){return '<option>'+esc(c)+'</option>'}).join("")},ed=editingId&&state.expenses.filter(function(x){return x.id===editingId})[0],fc=cs.filter(function(c){return c!=="Other"||custom.indexOf(c)>-1||(ed&&ed.category===c)}),opt=mk(cs),f=$("category"),rf=$("rCat"),keep=f.value,rkeep=rf.value,fk=$("fCat").value;
     f.innerHTML=mk(fc)+'<option value="__new">+ Add new category</option>';
-    rf.innerHTML=mk(fc);
+    rf.innerHTML=mk(cs);
     $("fCat").innerHTML='<option value="all">All categories</option>'+opt;
     f.value=fc.indexOf(keep)>-1?keep:fc[0];prevCat=f.value;
-    rf.value=fc.indexOf(rkeep)>-1?rkeep:fc[0];
+    rf.value=cs.indexOf(rkeep)>-1?rkeep:cs[0];
     $("fCat").value=(fk==="all"||cs.indexOf(fk)>-1)?fk:"all";filters.cat=$("fCat").value;
   }
   function loadCustom(){try{var a=JSON.parse(localStorage.getItem("expense-cats:"+user.id)||"[]");custom=Array.isArray(a)?a.filter(function(x){return typeof x==="string"&&x}).slice(0,50):[]}catch(e){custom=[]}}
@@ -675,6 +756,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   load();
   var payOpts=PAYS.map(function(p){return '<option>'+p+'</option>'}).join("");
   buildCats();$("pay").innerHTML=payOpts;$("rPay").innerHTML=payOpts;
+  syncEveryPrompt();
   
   $("fPay").innerHTML='<option value="all">All payment modes</option>'+payOpts;
   $("currency").innerHTML=CURRENCIES.map(function(c){return '<option'+(c===state.currency?' selected':'')+'>'+c+'</option>'}).join("");
