@@ -198,7 +198,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
             <div class="field"><label for="rAmount">Amount</label><input id="rAmount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"><p class="err" id="rAmountErr"></p></div>
             <div class="field"><label for="rPeriod">Period</label><select id="rPeriod"><option value="Weekly">Weekly</option><option value="Monthly" selected>Monthly</option><option value="Yearly">Yearly</option></select></div>
           </div>
-          <div class="field"><label for="rEvery" id="rEveryLbl">Billing frequency of how many months?</label><input id="rEvery" type="number" inputmode="numeric" min="1" max="120" step="1" value="1"><p class="err" id="rEveryErr"></p></div>
+          <div class="field"><label for="rEvery" id="rEveryLbl">Billing frequency (months)</label><input id="rEvery" type="number" inputmode="numeric" min="1" max="120" step="1" value="1"><p class="err" id="rEveryErr"></p></div>
           <div class="row">
             <div class="field"><label for="rCat">Category</label><select id="rCat"></select></div>
             <div class="field"><label for="rPay">Mode of payment</label><select id="rPay"></select></div>
@@ -483,7 +483,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   function syncEveryPrompt(){
     var perVal=$("rPeriod").value;
     var noun=perVal==="Weekly"?"weeks":(perVal==="Yearly"?"years":"months");
-    $("rEveryLbl").textContent="billing frequency of how many "+noun+"?";
+    $("rEveryLbl").textContent="Billing frequency ("+noun+")";
   }
   $("rPeriod").addEventListener("change",syncEveryPrompt);
 
