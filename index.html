@@ -104,6 +104,19 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
 .modal .card{width:100%;max-width:380px}
 @media (prefers-reduced-motion:reduce){.drawer{transition:none}}
 .greet{margin:0;font-size:1.05rem;font-weight:600;overflow-wrap:anywhere}
+.qrow{display:flex;gap:8px}.qrow input{flex:1}
+.icon.on{background:var(--danger);border-color:var(--danger);color:#fff}
+.quick{margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.qmsg{margin:6px 0 0;font-size:.85rem;color:var(--muted)}.qmsg.bad{color:var(--danger)}
+.btn svg{width:18px;height:18px;vertical-align:-3px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.btn.on{background:var(--danger);border-color:var(--danger);color:#fff}
+.vw{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.vw select{width:auto;min-height:40px;padding:4px 8px}.vw select.low{border-color:#d38b12}
+.vcard{max-height:90vh;overflow:auto}
+.vh{font-size:.85rem;color:var(--muted);margin:14px 0 2px;font-weight:500}
+.chip{min-height:40px;padding:4px 12px;border:1px solid var(--line);border-radius:20px;background:var(--surface);cursor:pointer;font-weight:500}
+.chip span{margin-left:8px;font-size:.75rem;color:var(--muted)}.chip.some{border-color:#d38b12}.chip.ok{background:var(--soft);border-color:var(--accent)}
+.vprompt{padding:12px;border-radius:8px;background:var(--soft);font-weight:500;margin-bottom:8px}.vprompt.on{background:var(--accent);color:var(--accent-ink)}.vprompt.bad{background:var(--danger-soft);color:var(--danger)}
 </style>
 </head>
 <body>
@@ -142,6 +155,15 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
       </div>
       <section class="card" id="formCard" aria-labelledby="formTitle">
         <h2 id="formTitle">Add expense</h2>
+        <div class="quick" id="quick">
+          <label>Voice entry</label>
+          <div class="qrow">
+            <button class="btn primary" id="micBtn" type="button" style="flex:1"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micTxt">Speak an expense</span></button>
+            <button class="btn" id="trainBtn" type="button">Train voice</button>
+          </div>
+          <div class="vw" id="vWords" hidden></div>
+          <p class="qmsg" id="qMsg">Say a category, the amount digit by digit, and a payment mode, with a short pause between words. For example: food, two, five, zero, UPI.</p>
+        </div>
         <form id="form" novalidate>
           <div class="field"><label for="name">Name</label><input id="name" maxlength="60" autocomplete="off" placeholder="For example, Groceries"><p class="err" id="nameErr"></p></div>
           <div class="row">
@@ -221,10 +243,21 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
     <div class="btns"><button class="btn primary" type="submit">Add category</button><button class="btn" id="cmCancel" type="button">Cancel</button></div>
   </form>
 </div>
+<div class="modal" id="vModal" role="dialog" aria-modal="true" aria-labelledby="vmTitle" hidden>
+  <div class="card vcard">
+    <h2 id="vmTitle">Train your voice</h2>
+    <p class="sub" style="margin:-6px 0 12px">Use a quiet place. Tap a word and say it, or use guided training. Two examples per word work well. Words in orange need more examples.</p>
+    <div class="vprompt" id="vmPrompt" hidden></div>
+    <div id="vmWords"></div>
+    <div class="btns" style="margin-top:16px"><button class="btn primary" id="vmGuide" type="button">Guided training</button><button class="btn" id="vmClose" type="button">Done</button></div>
+    <button class="btn small danger" id="vmReset" type="button" style="margin-top:12px">Erase voice data</button>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="voice.js"></script>
 <script>
 (function(){
   
@@ -346,7 +379,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
     if(!all.length)em.innerHTML='<strong>No history yet</strong>Expenses you add will be listed here.';
     else if(!rows.length)em.innerHTML='<strong>No expenses match these filters</strong>Try a different category, payment mode or date range.';
   }
-  function render(){buildCats();renderHome();renderInsights();renderBudget()}
+  function render(){buildCats();$("quick").hidden=!!editingId;renderHome();renderInsights();renderBudget()}
 
   /* ---------- form ---------- */
   function setErr(id,msg){var el=$(id+"Err"),i=$(id);el.textContent=msg||"";if(msg)i.setAttribute("aria-invalid","true");else i.removeAttribute("aria-invalid")}
@@ -481,6 +514,107 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   });
   $("aSwitch").addEventListener("click",function(){setMode(mode==="in"?"up":"in")});
   $("logoutBtn").addEventListener("click",function(){sb.auth.signOut()});
+  /* ---------- voice entry (own recognizer, see voice.js) ---------- */
+  var DIGITS=["zero","one","two","three","four","five","six","seven","eight","nine"];
+  var vstore={},vbusy=false,vctl=null,vwords=[],autoName="",guideStop=false,resetTimer;
+  function qSay(m,bad){var p=$("qMsg");p.textContent=m||"";p.className="qmsg"+(bad?" bad":"")}
+  function micMsg(err){return err&&err.name==="NotAllowedError"?"Microphone access is blocked. Allow it in your browser settings.":"The microphone could not be started."}
+  function hasOpt(id,v){return Array.prototype.some.call($(id).options,function(o){return o.value===v})}
+  function vkey(){return "expenium-voice:"+(user?user.id:"")}
+  function vload(){vstore={};try{var o=JSON.parse(localStorage.getItem(vkey())||"{}");Object.keys(o).forEach(function(id){vstore[id]=o[id].map(VoiceRec.unpack)})}catch(e){vstore={}}}
+  function vsave(){try{var o={};Object.keys(vstore).forEach(function(id){o[id]=vstore[id].map(VoiceRec.pack)});localStorage.setItem(vkey(),JSON.stringify(o))}catch(e){toast("Voice data is too large for this browser storage.")}}
+  function addTemplate(id,f){(vstore[id]=vstore[id]||[]).push(f);if(vstore[id].length>6)vstore[id].shift();vsave()}
+  function vocab(){
+    var v=[];DIGITS.forEach(function(w,i){v.push({id:"d"+i,label:""+i,say:w,g:"Numbers"})});
+    ["hundred","thousand","point"].forEach(function(w){v.push({id:w,label:w,say:w,g:"Numbers"})});
+    allCats().forEach(function(c){v.push({id:"c:"+c,label:c,say:c,g:"Categories"})});
+    PAYS.forEach(function(p){v.push({id:"p:"+p,label:p,say:p,g:"Payment modes"})});
+    v.push({id:"today",label:"today",say:"today",g:"Dates"},{id:"yesterday",label:"yesterday",say:"yesterday",g:"Dates"});
+    return v;
+  }
+  function vrec(o){var c={};o.control=c;vctl=c;vbusy=true;return Promise.resolve().then(function(){return VoiceRec.record(o)}).then(function(x){vbusy=false;vctl=null;return x},function(e){vbusy=false;vctl=null;throw e})}
+  function setMic(on){$("micBtn").classList.toggle("on",on);$("micTxt").textContent=on?"Stop":"Speak an expense"}
+
+  function applyVoice(){
+    var total=0,grp="",frac="",inFrac=false,num=false,cat=null,pay=null,day=null,parts=[];
+    vwords.forEach(function(w){var id=w.id;
+      if(/^d\d$/.test(id)){num=true;if(inFrac)frac+=id.charAt(1);else grp+=id.charAt(1)}
+      else if(id==="point"){inFrac=true;num=true}
+      else if(id==="hundred"||id==="thousand"){if(!inFrac){total+=(grp===""?1:parseInt(grp,10))*(id==="hundred"?100:1000);grp="";num=true}}
+      else if(id.slice(0,2)==="c:"&&!cat)cat=id.slice(2);
+      else if(id.slice(0,2)==="p:"&&!pay)pay=id.slice(2);
+      else if(id==="today"||id==="yesterday")day=id;
+    });
+    if(grp!=="")total+=parseInt(grp,10);
+    var amount=num?parseFloat(total+(frac?"."+frac:"")):0;
+    if(cat&&hasOpt("category",cat)){$("category").value=cat;prevCat=cat;parts.push(cat);var nm=$("name");if(!nm.value.trim()||nm.value===autoName){nm.value=cat;autoName=cat}}
+    if(amount>0){$("amount").value=amount.toFixed(2);parts.push(money(Math.round(amount*100)))}
+    if(pay&&hasOpt("pay",pay)){$("pay").value=pay;parts.push(pay)}
+    if(day){$("date").value=day==="today"?today():ds(addDays(new Date(),-1));parts.push(day)}
+    ["name","amount","date"].forEach(function(i){setErr(i,"")});
+    qSay(parts.length?"Heard: "+parts.join(", ")+". Fix any wrong word above, check the form, then tap Add expense.":"I could not use those words. Say a category, a number and a payment mode.",!parts.length);
+  }
+  function renderWords(){
+    var v=vocab(),box=$("vWords");box.hidden=!vwords.length;
+    box.innerHTML=vwords.map(function(w,i){return '<select data-i="'+i+'" aria-label="Word '+(i+1)+'"'+(w.conf<0.08?' class="low"':'')+'>'+v.map(function(o){return '<option value="'+esc(o.id)+'"'+(o.id===w.id?' selected':'')+'>'+esc(o.label)+'</option>'}).join("")+'</select>'}).join("");
+  }
+  $("vWords").addEventListener("change",function(ev){ // fixing a wrong word also teaches the recognizer
+    var w=vwords[+ev.target.getAttribute("data-i")];if(!w)return;
+    w.id=ev.target.value;w.conf=1;ev.target.classList.remove("low");addTemplate(w.id,w.f);applyVoice();
+  });
+  $("micBtn").addEventListener("click",function(){
+    if(vctl){vctl.stop();return}
+    if(!window.VoiceRec){qSay("The voice engine file (voice.js) is missing from the app.",true);return}
+    if(!Object.keys(vstore).length){qSay("Train your voice first: tap Train voice.",true);return}
+    setMic(true);qSay("Listening… say the words with a short pause between them.");
+    vrec({endSilenceMs:1300,maxMs:12000,waitMs:5000}).then(function(x){
+      setMic(false);var segs=VoiceRec.segments(x);
+      if(!segs.length){qSay("I did not hear anything. Tap the button and try again.",true);return}
+      vwords=segs.slice(0,12).map(function(sg){var f=VoiceRec.features(x,sg.from,sg.to),r=VoiceRec.classify(f,vstore);return{id:r.id,f:f,conf:r.conf}});
+      renderWords();applyVoice();
+    }).catch(function(e){setMic(false);qSay(micMsg(e),true)});
+  });
+
+  /* training */
+  function renderTrain(){
+    var g={},h="";vocab().forEach(function(o){(g[o.g]=g[o.g]||[]).push(o)});
+    Object.keys(g).forEach(function(k){h+='<h3 class="vh">'+k+'</h3><div class="vw" style="margin-top:6px">'+g[k].map(function(o){var n=(vstore[o.id]||[]).length;return '<button type="button" class="chip'+(n>=2?' ok':' some')+'" data-id="'+esc(o.id)+'">'+esc(o.label)+'<span>'+n+'</span></button>'}).join("")+'</div>'});
+    $("vmWords").innerHTML=h;
+  }
+  function trainOne(o){
+    var p=$("vmPrompt");p.hidden=false;p.className="vprompt on";p.textContent="Say: “"+o.say+"”";
+    return vrec({endSilenceMs:700,maxMs:3500,waitMs:5000}).then(function(x){
+      var sg=VoiceRec.segments(x,{gapFrames:60});
+      if(!sg.length){p.className="vprompt bad";p.textContent="I did not hear “"+o.say+"”. Try again.";return false}
+      addTemplate(o.id,VoiceRec.features(x,sg[0].from,sg[sg.length-1].to));renderTrain();p.className="vprompt";p.textContent="Saved “"+o.say+"”.";return true;
+    },function(e){p.className="vprompt bad";p.textContent=micMsg(e);return false});
+  }
+  function guided(){
+    if(vctl){guideStop=true;vctl.stop();return}
+    guideStop=false;$("vmGuide").textContent="Stop";var queue=[];
+    vocab().forEach(function(o){for(var n=(vstore[o.id]||[]).length;n<2;n++)queue.push(o)});
+    (function next(){
+      if(guideStop||!queue.length){$("vmGuide").textContent="Guided training";$("vmPrompt").className="vprompt";if(!guideStop){$("vmPrompt").hidden=false;$("vmPrompt").textContent="Training finished. Tap Done and try Speak an expense."}return}
+      trainOne(queue[0]).then(function(ok){if(ok)queue.shift();setTimeout(next,500)});
+    })();
+  }
+  function closeTrain(){if(vctl){guideStop=true;vctl.stop()}$("vModal").hidden=true;$("vmGuide").textContent="Guided training"}
+  $("trainBtn").addEventListener("click",function(){
+    if(!window.VoiceRec){qSay("The voice engine file (voice.js) is missing from the app.",true);return}
+    renderTrain();$("vmPrompt").hidden=true;$("vModal").hidden=false;
+  });
+  $("vmWords").addEventListener("click",function(ev){
+    var b=ev.target.closest("button[data-id]");if(!b||vbusy)return;
+    var o=vocab().filter(function(x){return x.id===b.getAttribute("data-id")})[0];if(o)trainOne(o);
+  });
+  $("vmGuide").addEventListener("click",guided);
+  $("vmClose").addEventListener("click",closeTrain);
+  $("vmReset").addEventListener("click",function(){
+    var b=this;if(b.dataset.ask){clearTimeout(resetTimer);delete b.dataset.ask;b.textContent="Erase voice data";vstore={};try{localStorage.removeItem(vkey())}catch(e){}renderTrain();return}
+    b.dataset.ask="1";b.textContent="Tap again to erase";resetTimer=setTimeout(function(){delete b.dataset.ask;b.textContent="Erase voice data"},3000);
+  });
+  document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&!$("vModal").hidden)closeTrain()});
+
   /* ---------- categories ---------- */
   function allCats(){
     var base=CATS.map(function(c){return c[0]}),seen={};base.forEach(function(c){seen[c.toLowerCase()]=1});
@@ -516,11 +650,11 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   $("scrim").addEventListener("click",function(){drawer(false)});
   document.addEventListener("keydown",function(ev){if(ev.key!=="Escape")return;if(!$("catModal").hidden)closeCat();else if($("drawer").classList.contains("open"))drawer(false)});
 
-  function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();loadCustom();
+  function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();loadCustom();if(window.VoiceRec)vload();
     $("greet").textContent="Welcome, "+nm;
     if(welcome){toast(welcome==="new"?"Welcome to Expenium, "+nm+". Your account is ready.":"Welcome back, "+nm+".");welcome=""}setTab("home");loadData()}
   function leave(){
-    state.expenses=[];state.budget={week:0,month:0};custom=[];$("drawer").classList.remove("open");$("scrim").hidden=true;document.body.classList.remove("in");
+    state.expenses=[];state.budget={week:0,month:0};custom=[];vstore={};$("drawer").classList.remove("open");$("scrim").hidden=true;document.body.classList.remove("in");
     $("auth").hidden=false;$("authSub").textContent="Expense Calculator: Track your spending and keep it safe.";$("authCard").hidden=false;
     $("aPass").value="";setMode("in");render();
   }
