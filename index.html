@@ -264,7 +264,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   var TITLES={home:"Today",ins:"Insights",bud:"Budget"};
   var state={expenses:[],recurring:[],currency:"INR",budget:{week:0,month:0},theme:"auto"};
   var filters={cat:"all",pay:"all",from:"",to:"",sort:"new"};
-  var tab="home",per="day",editingId=null,recEditingId=null,confirmId=null,confirmTimer,tt,dl=null,user=null,sb=null,mode="in",custom=[],prevCat="Food",welcome="";
+  var tab="home",per="day",editingId=null,recEditingId=null,confirmId=null,confirmTimer,tt,dl=null,user=null,sb=null,mode="in",custom=[],prevCat="Food",prevRecCat="Food",catTarget="category",welcome="";
   var baseTheme=document.documentElement.getAttribute("data-theme");
   var $=function(id){return document.getElementById(id)};
 
@@ -499,7 +499,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   }
   function resetRecForm(){
     recEditingId=null;$("recForm").reset();$("rPeriod").value="Monthly";$("rEvery").value="1";syncEveryPrompt();
-    $("rCat").value=CATS[0][0];$("rPay").value=PAYS[0];$("rPaid").value="false";
+    $("rCat").value=CATS[0][0];prevRecCat=CATS[0][0];$("rPay").value=PAYS[0];$("rPaid").value="false";
     ["rName","rAmount","rEvery"].forEach(function(i){setErr(i,"")});
     $("rSubmitBtn").textContent="Add recurring expense";$("rCancelBtn").hidden=true;
   }
@@ -576,7 +576,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
         $("rPeriod").value=(r.period==="Weekly"||r.period==="Yearly")?r.period:"Monthly";
         $("rEvery").value=String(Math.max(1,+r.every||1));
         syncEveryPrompt();
-        $("rCat").value=r.category;$("rPay").value=r.pay||PAYS[0];$("rPaid").value=r.paid?"true":"false";
+        $("rCat").value=r.category;prevRecCat=r.category;$("rPay").value=r.pay||PAYS[0];$("rPaid").value=r.paid?"true":"false";
         ["rName","rAmount","rEvery"].forEach(function(i){setErr(i,"")});
         $("rSubmitBtn").textContent="Save changes";$("rCancelBtn").hidden=false;
         render();$("recCard").scrollIntoView({behavior:"smooth",block:"start"});$("rAmount").focus({preventScroll:true});
@@ -704,7 +704,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   function buildCats(){
     var cs=allCats(),mk=function(l){return l.map(function(c){return '<option>'+esc(c)+'</option>'}).join("")},ed=editingId&&state.expenses.filter(function(x){return x.id===editingId})[0],fc=cs.filter(function(c){return c!=="Other"||custom.indexOf(c)>-1||(ed&&ed.category===c)}),opt=mk(cs),f=$("category"),rf=$("rCat"),keep=f.value,rkeep=rf.value,fk=$("fCat").value;
     f.innerHTML=mk(fc)+'<option value="__new">+ Add new category</option>';
-    rf.innerHTML=mk(cs);
+    rf.innerHTML=mk(fc)+'<option value="__new">+ Add new category</option>';
     $("fCat").innerHTML='<option value="all">All categories</option>'+opt;
     f.value=fc.indexOf(keep)>-1?keep:fc[0];prevCat=f.value;
     rf.value=cs.indexOf(rkeep)>-1?rkeep:cs[0];
@@ -712,16 +712,19 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   }
   function loadCustom(){try{var a=JSON.parse(localStorage.getItem("expense-cats:"+user.id)||"[]");custom=Array.isArray(a)?a.filter(function(x){return typeof x==="string"&&x}).slice(0,50):[]}catch(e){custom=[]}}
   function saveCustom(){try{localStorage.setItem("expense-cats:"+user.id,JSON.stringify(custom))}catch(e){}}
-  function openCat(){$("cmName").value="";$("cmErr").textContent="";$("catModal").hidden=false;setTimeout(function(){$("cmName").focus()},0)}
-  function closeCat(){$("catModal").hidden=true;$("category").focus()}
-  $("category").addEventListener("change",function(){if(this.value==="__new"){this.value=prevCat;openCat()}else prevCat=this.value});
+  function openCat(targetId){catTarget=targetId||"category";$("cmName").value="";$("cmErr").textContent="";$("catModal").hidden=false;setTimeout(function(){$("cmName").focus()},0)}
+  function closeCat(){$("catModal").hidden=true;$(catTarget).focus()}
+  $("category").addEventListener("change",function(){if(this.value==="__new"){this.value=prevCat;openCat("category")}else prevCat=this.value});
+  $("rCat").addEventListener("change",function(){if(this.value==="__new"){this.value=prevRecCat;openCat("rCat")}else prevRecCat=this.value});
   $("cmCancel").addEventListener("click",closeCat);
   $("cmForm").addEventListener("submit",function(ev){
     ev.preventDefault();
     var n=$("cmName").value.trim().replace(/\s+/g," "),low=n.toLowerCase();
     if(!n){$("cmErr").textContent="Enter a category name.";return}
     if(allCats().some(function(c){return c.toLowerCase()===low})){$("cmErr").textContent="That category already exists.";return}
-    custom.push(n);saveCustom();buildCats();$("category").value=n;prevCat=n;closeCat();toast("Category added.");
+    custom.push(n);saveCustom();buildCats();
+    if(catTarget==="rCat"){$("rCat").value=n;prevRecCat=n}else{$("category").value=n;prevCat=n}
+    closeCat();toast("Category added.");
   });
   /* ---------- sidebar ---------- */
   function drawer(open){
