@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "target": "es2019", "lib": ["es2019", "dom"], "strict": false, "types": [] },
+  "files": ["app.ts"]
+}
