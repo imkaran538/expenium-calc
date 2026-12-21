@@ -1,2 +1,3 @@
-# expense-calculator
-expense calculator with insights, data analytics
+# Expenium
+
+Expense calculator with insights and data analytics
