@@ -453,7 +453,16 @@ type State = { expenses: Expense[]; recurring: Recurring[]; currency: string; bu
     });
   });
   $("aSwitch").addEventListener("click",function(){setMode(mode==="in"?"up":"in")});
-  $("logoutBtn").addEventListener("click",function(){sb.auth.signOut()});
+  $("logoutBtn").addEventListener("click",function(){
+    this.disabled=true;this.textContent="Logging out…";
+    /* clear this browser's saved login even if Supabase fails or never answers */
+    var done=function(){
+      try{localStorage.removeItem("sb-"+SUPABASE_URL.split("//")[1].split(".")[0]+"-auth-token")}catch(e){}
+      location.reload();
+    };
+    setTimeout(done,2500);
+    sb.auth.signOut({scope:"local"}).then(done,done);
+  });
   /* ---------- categories ---------- */
   function allCats(){
     var base=CATS.map(function(c){return c[0]}),seen={};base.forEach(function(c){seen[c.toLowerCase()]=1});
