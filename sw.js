@@ -1,4 +1,4 @@
-const C = "expenium-v3";
+const C = "expenium-v2.1";
 const SHELL = ["./", "index.html", "styles.js", "ui.js", "app.js", "manifest.json", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
