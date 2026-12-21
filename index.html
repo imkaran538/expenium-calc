@@ -314,8 +314,9 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
   }
   function syncRecurringCycles(){
     if(!user||!state.recurring.length)return;
-    var t=today(),changed=false;
+    var t=today(),changed=false; /* rows are saved one by one */
     state.recurring.forEach(function(r){
+      var before=r.paid+"|"+r.cycleStart;
       var every=Math.max(1,+r.every||1);
       var period=(r.period==="Weekly"||r.period==="Yearly")?r.period:"Monthly";
       r.every=every;r.period=period;
@@ -336,25 +337,28 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
           changed=true;
         }
       }
+      if(before!==r.paid+"|"+r.cycleStart)saveRec(r);
     });
-    if(changed)saveRec();
   }
 
   function isValid(e){return e&&typeof e.name==="string"&&typeof e.cents==="number"&&isFinite(e.cents)&&e.cents>0&&validDate(e.date)&&e.category&&e.id}
   function load(){try{var t=localStorage.getItem("expense-theme");if(t==="light"||t==="dark")state.theme=t}catch(e){}}
   function save(){try{localStorage.setItem("expense-theme",state.theme)}catch(e){}}
-  function loadRec(){
-    try{
-      var a=JSON.parse(localStorage.getItem("expense-rec:"+user.id)||"[]");
-      state.recurring=Array.isArray(a)?a.map(function(r){
-        var per=(r.period==="Weekly"||r.period==="Yearly")?r.period:"Monthly";
-        var ev=Math.max(1,+r.every||1);
-        return Object.assign({},r,{period:per,every:ev,cycleStart:validDate(r.cycleStart)?r.cycleStart:today(),paid:!!r.paid});
-      }):[];
-    }catch(e){state.recurring=[]}
-    syncRecurringCycles();
+  function toRec(r){return{user_id:user.id,id:r.id,name:r.name,cents:r.cents,period:r.period,every:r.every,category:r.category,pay:r.pay,paid:!!r.paid,cycle_start:r.cycleStart,logged_exp_id:r.loggedExpId||null}}
+  function fromRec(x){return{id:x.id,name:x.name,cents:+x.cents,period:x.period,every:x.every,category:x.category,pay:x.pay||"",paid:x.paid,cycleStart:x.cycle_start,loggedExpId:x.logged_exp_id}}
+  function saveRec(r){if(!user)return;sb.from("recurring").upsert(toRec(r),{onConflict:"user_id,id"}).then(function(x){if(x.error)toast("Could not save recurring expense. Check your connection.")})}
+  /* one-time move of data saved on this phone into the database */
+  function move(key,table,conflict,map){
+    var a=[];try{a=JSON.parse(localStorage.getItem(key)||"[]")}catch(e){}
+    if(!Array.isArray(a)||!a.length)return Promise.resolve();
+    return sb.from(table).upsert(a.map(map),{onConflict:conflict,ignoreDuplicates:true}).then(function(x){if(!x.error)try{localStorage.removeItem(key)}catch(e){}});
   }
-  function saveRec(){try{localStorage.setItem("expense-rec:"+user.id,JSON.stringify(state.recurring))}catch(e){}}
+  function migrate(){
+    return Promise.all([
+      move("expense-rec:"+user.id,"recurring","user_id,id",function(r){return toRec(Object.assign({},r,{period:(r.period==="Weekly"||r.period==="Yearly")?r.period:"Monthly",every:Math.max(1,+r.every||1),cycleStart:validDate(r.cycleStart)?r.cycleStart:today()}))}),
+      move("expense-cats:"+user.id,"categories","user_id,name",function(n){return{user_id:user.id,name:n}})
+    ]);
+  }
 
   /* ---------- charts ---------- */
   function buckets(mode){
@@ -538,7 +542,7 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
       var finish=function(expId){
         if(expId)updated.loggedExpId=expId;
         state.recurring=state.recurring.map(function(x){return x.id===was?updated:x});
-        saveRec();resetRecForm();render();toast("Recurring expense updated.");
+        saveRec(updated);resetRecForm();render();toast("Recurring expense updated.");
       };
       if(becamePaid)logRecurringExpense(updated).then(finish);
       else if(existing&&existing.paid&&existing.loggedExpId){
@@ -556,7 +560,7 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
       var finishAdd=function(expId){
         if(expId)itemObj.loggedExpId=expId;
         state.recurring.unshift(itemObj);
-        saveRec();resetRecForm();render();toast("Recurring expense added.");
+        saveRec(itemObj);resetRecForm();render();toast("Recurring expense added.");
       };
       if(v.paid)logRecurringExpense(itemObj).then(finishAdd);
       else finishAdd(null);
@@ -573,11 +577,11 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
         var nextPaid=!r.paid;
         if(nextPaid){
           logRecurringExpense(r).then(function(expId){
-            r.paid=true;r.cycleStart=today();r.loggedExpId=expId;saveRec();render();toast("Marked as paid & logged to expenses.");
+            r.paid=true;r.cycleStart=today();r.loggedExpId=expId;saveRec(r);render();toast("Marked as paid & logged to expenses.");
           });
         }else{
           var oldExpId=r.loggedExpId;
-          r.paid=false;r.loggedExpId=null;saveRec();
+          r.paid=false;r.loggedExpId=null;saveRec(r);
           if(oldExpId){
             sb.from("expenses").delete().eq("id",oldExpId).then(function(res){
               if(!res.error)state.expenses=state.expenses.filter(function(x){return x.id!==oldExpId});
@@ -600,7 +604,7 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
           clearTimeout(confirmTimer);confirmId=null;
           state.recurring=state.recurring.filter(function(x){return x.id!==rid});
           if(recEditingId===rid)resetRecForm();
-          saveRec();render();toast("Recurring expense deleted.");
+          render();sb.from("recurring").delete().eq("id",rid).then(function(x){toast(x.error?"Could not delete. Check your connection.":"Recurring expense deleted.")});
         }else{confirmId=rid;render();clearTimeout(confirmTimer);confirmTimer=setTimeout(function(){confirmId=null;render()},4000)}
       }
       return;
@@ -670,10 +674,13 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
   /* ---------- account and data (Supabase) ---------- */
   function fromRow(r){return{id:r.id,created:Date.parse(r.created_at)||0,name:r.name,cents:r.cents,date:r.date,category:r.category,pay:PAYS.indexOf(r.pay)<0?"":r.pay}}
   function loadData(){
-    return Promise.all([sb.from("expenses").select("*").order("date",{ascending:false}).range(0,4999),sb.from("settings").select("*").maybeSingle()]).then(function(x){
+    return migrate().then(function(){return Promise.all([sb.from("expenses").select("*").order("date",{ascending:false}).range(0,4999),sb.from("settings").select("*").maybeSingle(),sb.from("recurring").select("*").order("created_at",{ascending:false}),sb.from("categories").select("name")])}).then(function(x){
       if(x[0].error){toast("Could not load your expenses. Check your connection.");return}
       state.expenses=x[0].data.map(fromRow).filter(isValid);
       var s=x[1].data;if(s){if(CURRENCIES.indexOf(s.currency)>-1)state.currency=s.currency;state.budget={week:+s.week_budget||0,month:+s.month_budget||0}}
+      if(x[2].error||x[3].error)toast("Could not load recurring expenses or categories.");
+      if(!x[2].error)state.recurring=x[2].data.map(fromRec);
+      if(!x[3].error)custom=x[3].data.map(function(c){return c.name});
       $("currency").value=state.currency;syncRecurringCycles();render();
     });
   }
@@ -725,8 +732,7 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
     rf.value=cs.indexOf(rkeep)>-1?rkeep:cs[0];
     $("fCat").value=(fk==="all"||cs.indexOf(fk)>-1)?fk:"all";filters.cat=$("fCat").value;
   }
-  function loadCustom(){try{var a=JSON.parse(localStorage.getItem("expense-cats:"+user.id)||"[]");custom=Array.isArray(a)?a.filter(function(x){return typeof x==="string"&&x}).slice(0,50):[]}catch(e){custom=[]}}
-  function saveCustom(){try{localStorage.setItem("expense-cats:"+user.id,JSON.stringify(custom))}catch(e){}}
+  function saveCustom(n){sb.from("categories").upsert({user_id:user.id,name:n},{onConflict:"user_id,name",ignoreDuplicates:true}).then(function(x){if(x.error)toast("Could not save the category.")})}
   function openCat(targetId){catTarget=targetId||"category";$("cmName").value="";$("cmErr").textContent="";$("catModal").hidden=false;setTimeout(function(){$("cmName").focus()},0)}
   function closeCat(){$("catModal").hidden=true;$(catTarget).focus()}
   $("category").addEventListener("change",function(){if(this.value==="__new"){this.value=prevCat;openCat("category")}else prevCat=this.value});
@@ -737,7 +743,7 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
     var n=$("cmName").value.trim().replace(/\s+/g," "),low=n.toLowerCase();
     if(!n){$("cmErr").textContent="Enter a category name.";return}
     if(allCats().some(function(c){return c.toLowerCase()===low})){$("cmErr").textContent="That category already exists.";return}
-    custom.push(n);saveCustom();buildCats();
+    custom.push(n);saveCustom(n);buildCats();
     if(catTarget==="rCat"){$("rCat").value=n;prevRecCat=n}else{$("category").value=n;prevCat=n}
     closeCat();toast("Category added.");
   });
@@ -750,7 +756,7 @@ body:not(.in)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-event
   $("scrim").addEventListener("click",function(){drawer(false)});
   document.addEventListener("keydown",function(ev){if(ev.key!=="Escape")return;if(!$("catModal").hidden)closeCat();else if($("drawer").classList.contains("open"))drawer(false)});
 
-  function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();loadCustom();loadRec();
+  function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();state.recurring=[];custom=[];
     $("greet").textContent="Welcome, "+nm;
     if(welcome){toast(welcome==="new"?"Welcome to Expenium, "+nm+". Your account is ready.":"Welcome back, "+nm+".");welcome=""}setTab("home");loadData()}
   function leave(){
