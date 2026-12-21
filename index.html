@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1d58b8">
+<meta name="theme-color" content="#0b1e5b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Expenium</title>
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">
+<link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-title" content="Expenium">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -109,10 +110,22 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
 .modal .card{width:100%;max-width:380px}
 @media (prefers-reduced-motion:reduce){.drawer{transition:none}}
 .greet{margin:0;font-size:1.05rem;font-weight:600;overflow-wrap:anywhere}
+/* brand colours from the logo */
+:root{--bg:#f5f6fb;--text:#111a38;--muted:#59627f;--line:#dde1ee;--accent:#0b1e5b;--accent-ink:#fff;--soft:#eaedf7}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#090e22;--surface:#121a36;--text:#eef0f8;--muted:#a0a9c6;--line:#29335a;--accent:#ffb81c;--accent-ink:#0b1e5b;--soft:#1d2750}}
+:root[data-theme="dark"]{--bg:#090e22;--surface:#121a36;--text:#eef0f8;--muted:#a0a9c6;--line:#29335a;--accent:#ffb81c;--accent-ink:#0b1e5b;--soft:#1d2750}
+.card.hero{--text:#fff;--muted:#c3cbe6;--soft:rgba(255,255,255,.18);--accent:#ffb81c;--danger:#ff9d94;background:#0b1e5b;color:#fff;border-color:#2a3a78;border-bottom:4px solid #ffb81c}
+.fill.warn{background:#f97316}
+.chart .bl{stroke:var(--muted)}
+.nav button[aria-selected="true"]{box-shadow:inset 0 3px 0 #ffb81c}
+.brand{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:600;font-size:1.05rem}
+.brand img{width:28px;height:28px;border-radius:7px}
+.auth-logo{display:block;width:72px;height:72px;border-radius:16px;margin-bottom:12px}
 </style>
 </head>
 <body>
 <div class="auth" id="auth">
+  <img class="auth-logo" src="icon-192.png?v=2" alt="">
   <h1>Expenium</h1>
   <p class="sub" id="authSub" style="margin:4px 0 16px">Loading…</p>
   <div class="card" id="authCard" hidden>
@@ -128,6 +141,7 @@ body:not(.in) .app,body:not(.in) .nav{display:none}
   </div>
 </div>
 <div class="app">
+  <div class="brand"><img src="icon-192.png?v=2" alt=""><span>Expenium</span></div>
   <header class="bar">
     <div class="ttl"><button class="icon" id="menuBtn" type="button" aria-label="Open account menu" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><h1 id="pageTitle">Today</h1></div>
     <div class="tools">
