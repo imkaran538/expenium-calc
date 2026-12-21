@@ -1,4 +1,5 @@
+
 {
-  "compilerOptions": { "target": "es2019", "lib": ["es2019", "dom"], "strict": false, "types": [] },
-  "files": ["styles.ts", "ui.ts", "app.ts"]
+  "compilerOptions": { "target": "es2019", "lib": ["es2019", "dom"], "strict": false, "types": [], "jsx": "react", "jsxFactory": "h", "jsxFragmentFactory": "Fragment" },
+  "files": ["styles.ts", "ui.tsx", "app.ts"]
 }
