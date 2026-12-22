@@ -20,14 +20,14 @@
     }
   }
 
-  var MIC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:8px"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>';
+  var MIC = '<svg width="22" height="22" viewBox="0 0 800 800" fill="none" stroke="currentColor" stroke-width="47" stroke-linecap="round" aria-hidden="true" style="vertical-align:-5px;margin-right:8px"><rect x="276" y="74" width="248" height="439" rx="124" fill="currentColor" stroke="none"/><path d="M206 333v55c0 107 87 197 194 197s194-90 194-197v-55M400 590v120M280 711h240"/></svg>';
   var LABEL = MIC + "Record your expense by voice";
 
   var $ = function (id) { return document.getElementById(id); };
   var form = $("form");
   var box = document.createElement("div");
   box.className = "field";
-  box.innerHTML = '<button class="btn" type="button">🎤 Speak expense</button><p class="sub" role="status"></p>';
+  box.innerHTML = '<button class="btn" type="button">' + LABEL + '</button><p class="sub" role="status"></p>';
   form.prepend(box);
   var btn = box.querySelector("button"), msg = box.querySelector("p"), rec = null;
 
@@ -62,7 +62,7 @@
       msg.textContent = "Could not convert speech. Check your internet and try again.";
     }
     btn.disabled = false;
-    btn.textContent = "🎤 Speak expense";
+    btn.innerHTML = LABEL;
   }
 
   // Words that point to a category. Add your own here.
