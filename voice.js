@@ -1,7 +1,7 @@
 // Voice quick add for Expenium. Load after app.js.
 (function () {
   // Change this each time you restart the Cloudflare tunnel
-  var API = "https://tiger-alignment-resistance-delete.trycloudflare.com";
+  var API = "https://flour-teens-loaded-forests.trycloudflare.com";
 
   var $ = function (id) { return document.getElementById(id); };
   var form = $("form");
