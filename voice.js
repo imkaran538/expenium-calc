@@ -24,7 +24,7 @@
   var form = $("form");
   var box = document.createElement("div");
   box.className = "field";
-  box.innerHTML = '<button class="btn" type="button">🎤 Speak expense</button><p class="sub" role="status"></p>';
+  box.innerHTML = '<button class="btn" type="button">Record your expense by voice</button><p class="sub" role="status"></p>';
   form.prepend(box);
   var btn = box.querySelector("button"), msg = box.querySelector("p"), rec = null;
 
@@ -42,7 +42,7 @@
       };
       current.start();
       btn.textContent = "⏹ Stop";
-      msg.textContent = "Listening… for example: spent 200 rupees on food by UPI";
+      msg.textContent = "Listening… for example: spent 200 rupees on food by Cash";
       setTimeout(function () { if (current.state === "recording") current.stop(); }, 8000);
     } catch (e) {
       msg.textContent = "Please allow microphone access.";
@@ -59,7 +59,7 @@
       msg.textContent = "Could not convert speech. Check your internet and try again.";
     }
     btn.disabled = false;
-    btn.textContent = "🎤 Speak expense";
+    btn.textContent = "Record your expense by voice";
   }
 
   function fill(text) {
