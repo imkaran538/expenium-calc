@@ -1,7 +1,24 @@
 // Voice quick add for Expenium. Load after app.js.
 (function () {
-  // Change this each time you restart the Cloudflare tunnel
-  var API = "https://flour-teens-loaded-forests.trycloudflare.com";
+  // Whisper runs inside the browser, so no server or tunnel is needed
+  var LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5";
+  var model = null;
+
+  async function transcribe(blob) {
+    if (!model) {
+      model = import(LIB).then(function (t) {
+        return t.pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", { dtype: "q8" });
+      }).catch(function (e) { model = null; throw e; });
+    }
+    var run = await model;
+    var ctx = new AudioContext({ sampleRate: 16000 });
+    try {
+      var audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+      return (await run(audio.getChannelData(0))).text.trim();
+    } finally {
+      ctx.close();
+    }
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   var form = $("form");
@@ -35,15 +52,11 @@
 
   async function send(blob) {
     btn.disabled = true;
-    msg.textContent = "Converting…";
+    msg.textContent = "Converting… the first time takes longer.";
     try {
-      var data = new FormData();
-      data.append("file", blob, "voice.webm");
-      var res = await fetch(API + "/transcribe", { method: "POST", body: data });
-      if (!res.ok) throw new Error(res.status);
-      fill((await res.json()).text.trim());
+      fill(await transcribe(blob));
     } catch (e) {
-      msg.textContent = "Voice server not reachable. Check the server and tunnel.";
+      msg.textContent = "Could not convert speech. Check your internet and try again.";
     }
     btn.disabled = false;
     btn.textContent = "🎤 Speak expense";
