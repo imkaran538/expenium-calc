@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 app.add_middleware(CORSMiddleware,
-    allow_origins=["https://YOUR-APP.vercel.app"],
+    allow_origins=["https://expenium-calc.vercel.app"],
     allow_methods=["POST"], allow_headers=["*"])
 model = whisper.load_model("base")
 
