@@ -1,6 +1,6 @@
 {
   "name": "expenium",
   "private": true,
-  "scripts": { "build": "tsc && mkdir -p dist && cp index.html styles.js ui.js app.js sw.js manifest.json icon-192.png icon-512.png dist/" },
+  "scripts": { "build": "tsc && mkdir -p dist && cp index.html styles.js ui.js app.js voice.js sw.js manifest.json icon-192.png icon-512.png dist/" },
   "devDependencies": { "typescript": "5.6.3" }
 }
