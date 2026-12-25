@@ -522,23 +522,7 @@ type State = { expenses: Expense[]; recurring: Recurring[]; currency: string; bu
     });
   }
 
-  /* ---------- init ---------- */
-  load();
-  var payOpts=PAYS.map(function(p){return '<option>'+p+'</option>'}).join("");
-  buildCats();$("pay").innerHTML=payOpts;$("rPay").innerHTML=payOpts;
-  syncEveryPrompt();
-  
-  $("fPay").innerHTML='<option value="all">All payment modes</option>'+payOpts;
-  $("currency").innerHTML=CURRENCIES.map(function(c){return '<option'+(c===state.currency?' selected':'')+'>'+c+'</option>'}).join("");
-  $("date").value=today();
-  applyTheme();getDl();render();initAuth();
-  document.addEventListener("visibilitychange",function(){if(!document.hidden){if(user)loadData();else render()}});
-})();
-
-document.body.insertAdjacentHTML("beforeend", `
-  <button type="button" id="fbOpen"
-    style="position:fixed;right:16px;bottom:80px;padding:10px 16px;border:0;
-    border-radius:20px;background:#1565c0;color:#fff">Feedback</button>
+  document.body.insertAdjacentHTML("beforeend", `
   <dialog id="fbBox" style="width:85%;max-width:340px;border:0;border-radius:12px">
     <p>Tell us what to improve</p>
     <textarea id="fbText" rows="4" maxlength="1000" style="width:100%"></textarea>
@@ -548,12 +532,23 @@ document.body.insertAdjacentHTML("beforeend", `
   </dialog>
 `);
 
+const logout = Array.from(document.querySelectorAll("button, a"))
+  .find(el => /log\s*out/i.test(el.textContent ?? ""));
+
+const fbOpen = document.createElement("button");
+fbOpen.type = "button";
+fbOpen.id = "fbOpen";
+fbOpen.textContent = "Feedback";
+fbOpen.className = logout?.className ?? "";
+fbOpen.style.marginTop = "8px";
+logout?.insertAdjacentElement("afterend", fbOpen);
+
 const fbBox = document.getElementById("fbBox") as HTMLDialogElement;
 const fbText = document.getElementById("fbText") as HTMLTextAreaElement;
 const fbStatus = document.getElementById("fbStatus")!;
 const fbSend = document.getElementById("fbSend") as HTMLButtonElement;
 
-document.getElementById("fbOpen")!.onclick = () => {
+fbOpen.onclick = () => {
   fbStatus.textContent = "";
   fbBox.showModal();
 };
@@ -568,3 +563,17 @@ fbSend.onclick = async () => {
   fbStatus.textContent = error ? "Could not send. Try again." : "Thanks for your feedback!";
   if (!error) fbText.value = "";
 };
+  /* ---------- init ---------- */
+  load();
+  var payOpts=PAYS.map(function(p){return '<option>'+p+'</option>'}).join("");
+  buildCats();$("pay").innerHTML=payOpts;$("rPay").innerHTML=payOpts;
+  syncEveryPrompt();
+  
+  $("fPay").innerHTML='<option value="all">All payment modes</option>'+payOpts;
+  $("currency").innerHTML=CURRENCIES.map(function(c){return '<option'+(c===state.currency?' selected':'')+'>'+c+'</option>'}).join("");
+  $("date").value=today();
+  applyTheme();getDl();render();initAuth();
+  document.addEventListener("visibilitychange",function(){if(!document.hidden){if(user)loadData();else render()}});
+})();
+
+
