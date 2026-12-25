@@ -502,6 +502,43 @@ type State = { expenses: Expense[]; recurring: Recurring[]; currency: string; bu
   $("scrim").addEventListener("click",function(){drawer(false)});
   document.addEventListener("keydown",function(ev){if(ev.key!=="Escape")return;if(!$("catModal").hidden)closeCat();else if($("drawer").classList.contains("open"))drawer(false)});
 
+    /* ---------- feedback ---------- */
+  document.body.insertAdjacentHTML("beforeend", `
+    <dialog id="fbBox" style="width:85%;max-width:340px;border:0;border-radius:12px;padding:16px;margin:auto">
+      <p>Tell us what to improve</p>
+      <textarea id="fbText" rows="4" maxlength="1000" style="width:100%;box-sizing:border-box"></textarea>
+      <p id="fbStatus"></p>
+      <button type="button" id="fbSend">Send</button>
+      <button type="button" id="fbClose">Close</button>
+    </dialog>
+  `);
+
+  const fbBox = document.getElementById("fbBox") as HTMLDialogElement;
+  const fbText = document.getElementById("fbText") as HTMLTextAreaElement;
+  const fbStatus = document.getElementById("fbStatus") as HTMLElement;
+  const fbSend = document.getElementById("fbSend") as HTMLButtonElement;
+  const logoutEl = document.getElementById("logoutBtn") as HTMLElement;
+
+  const fbOpen = document.createElement("button");
+  fbOpen.type = "button";
+  fbOpen.textContent = "Feedback";
+  fbOpen.className = logoutEl.className;
+  fbOpen.style.marginTop = "8px";
+  logoutEl.insertAdjacentElement("afterend", fbOpen);
+
+  fbOpen.onclick = () => { drawer(false); fbStatus.textContent = ""; fbBox.showModal(); };
+  (document.getElementById("fbClose") as HTMLElement).onclick = () => fbBox.close();
+
+  fbSend.onclick = async () => {
+    const message = fbText.value.trim();
+    if (!message || !sb) return;
+    fbSend.disabled = true;
+    const { error } = await sb.from("feedback").insert({ message });
+    fbSend.disabled = false;
+    fbStatus.textContent = error ? "Could not send. Try again." : "Thanks for your feedback!";
+    if (!error) fbText.value = "";
+  };
+  
   function enter(){document.body.classList.add("in");$("auth").hidden=true;var nm=(user.email||"").split("@")[0];$("acctEmail").textContent=nm;$("avatar").textContent=(nm.charAt(0)||"?").toUpperCase();state.recurring=[];custom=[];
     $("greet").textContent="Welcome, "+nm;
     if(welcome){toast(welcome==="new"?"Welcome to Expenium, "+nm+". Your account is ready.":"Welcome back, "+nm+".");welcome=""}setTab("home");loadData()}
@@ -522,47 +559,7 @@ type State = { expenses: Expense[]; recurring: Recurring[]; currency: string; bu
     });
   }
 
-  document.body.insertAdjacentHTML("beforeend", `
-  <dialog id="fbBox" style="width:85%;max-width:340px;border:0;border-radius:12px">
-    <p>Tell us what to improve</p>
-    <textarea id="fbText" rows="4" maxlength="1000" style="width:100%"></textarea>
-    <p id="fbStatus"></p>
-    <button type="button" id="fbSend">Send</button>
-    <button type="button" id="fbClose">Close</button>
-  </dialog>
-`);
 
-const logout = Array.from(document.querySelectorAll("button, a"))
-  .find(el => /log\s*out/i.test(el.textContent ?? ""));
-
-const fbOpen = document.createElement("button");
-fbOpen.type = "button";
-fbOpen.id = "fbOpen";
-fbOpen.textContent = "Feedback";
-fbOpen.className = logout?.className ?? "";
-fbOpen.style.marginTop = "8px";
-logout?.insertAdjacentElement("afterend", fbOpen);
-
-const fbBox = document.getElementById("fbBox") as HTMLDialogElement;
-const fbText = document.getElementById("fbText") as HTMLTextAreaElement;
-const fbStatus = document.getElementById("fbStatus")!;
-const fbSend = document.getElementById("fbSend") as HTMLButtonElement;
-
-fbOpen.onclick = () => {
-  fbStatus.textContent = "";
-  fbBox.showModal();
-};
-document.getElementById("fbClose")!.onclick = () => fbBox.close();
-
-fbSend.onclick = async () => {
-  const message = fbText.value.trim();
-  if (!message) return;
-  fbSend.disabled = true;
-  const { error } = await supabase.from("feedback").insert({ message });
-  fbSend.disabled = false;
-  fbStatus.textContent = error ? "Could not send. Try again." : "Thanks for your feedback!";
-  if (!error) fbText.value = "";
-};
   /* ---------- init ---------- */
   load();
   var payOpts=PAYS.map(function(p){return '<option>'+p+'</option>'}).join("");
